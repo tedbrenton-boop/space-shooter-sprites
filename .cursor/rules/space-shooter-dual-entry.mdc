@@ -1,0 +1,19 @@
+---
+description: Nebula Strike — apply changes to both main game and boss tester
+alwaysApply: true
+---
+
+# Dual entry points: main game + boss test
+
+This project has two HTML entry points that both load the same game logic:
+
+- **index.html** — full game (menu → waves → boss every 10 waves).
+- **boss-test.html** — skips to boss fight (sets `window.BOSS_TEST = true` before loading `js/sketch.js`).
+
+**Rule:** All game logic lives in **js/sketch.js**. Any change there automatically applies to both the main game and the boss tester. There is no separate “boss test codebase.”
+
+When you make changes:
+
+1. **Implement in sketch.js only** — do not duplicate logic or maintain a second script for boss test.
+2. **Consider both contexts** — features should work when playing normally (e.g. from wave 1) and when starting from boss-test.html (e.g. `bossTestMode === true`, wave 10 boss).
+3. **After edits** — confirm that the same `js/sketch.js` is used by both `index.html` and `boss-test.html` so improvements apply to both. No separate “push” to a second project is needed; one codebase, two entry points.

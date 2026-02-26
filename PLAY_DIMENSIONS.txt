@@ -1,0 +1,7 @@
+Nebula Strike — recommended play dimensions
+
+• Default / windowed: 800 × 600 pixels
+• Fullscreen: press F in-game (uses your screen size)
+
+When uploading (e.g. itch.io), you can say:
+  "Best at 800×600 or fullscreen (F)."

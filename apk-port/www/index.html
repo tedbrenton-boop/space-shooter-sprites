@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Nebula Strike — Space Shooter</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ZzFXM/2.0.3/zzfx.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ZzFXM/2.0.3/zzfxm.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      position: fixed;
+      left: 0; top: 0;
+      width: 100%; height: 100%;
+      overflow: hidden;
+      -webkit-overflow-scrolling: touch;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      background: #0a0a12;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    main { display: flex; justify-content: center; align-items: center; }
+    canvas { display: block; border-radius: 0; box-shadow: none; }
+    main:fullscreen, main:-webkit-full-screen {
+      width: 100vw; height: 100vh;
+      display: flex; justify-content: center; align-items: center;
+      background: #0a0a12;
+    }
+    main:fullscreen canvas, main:-webkit-full-screen canvas {
+      width: 100% !important; height: 100% !important;
+    }
+  </style>
+</head>
+<body>
+  <main></main>
+  <script src="js/sketch.js"></script>
+</body>
+</html>

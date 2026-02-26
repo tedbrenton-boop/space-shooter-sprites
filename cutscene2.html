@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DEFENDER PROTOCOL</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{background:#000;display:flex;justify-content:center;align-items:center;min-height:100vh;overflow:hidden;cursor:none}
+    #main{display:flex;justify-content:center;align-items:center}
+    canvas{display:block}
+    #startOverlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.95);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:100;cursor:pointer;font-family:monospace}
+    #startOverlay h1{color:#4af;font-size:28px;margin-bottom:12px;letter-spacing:6px}
+    #startOverlay p{color:#668;font-size:14px;animation:pulse 1.5s infinite}
+    @keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
+  </style>
+</head>
+<body>
+  <div id="startOverlay"><h1>DEFENDER PROTOCOL</h1><p>CLICK TO BEGIN TRANSMISSION</p></div>
+  <div id="main"></div>
+  <script>
+const W = 960, H = 640;
+let fr = 0, scene = 0, sf = 0;
+let fading = false, fadeAlpha = 0, fadeDir = 0;
+let shakeAmt = 0;
+let stars = [], enemies = [], explosions = [], debris = [], speedLines = [];
+let arrow1, nova2, leviathan;
+let audioCtx, started = false;
+let synth, voiceMale, voiceFemale, voiceControl;
+let currentDialog = null, dialogQueue = [], dialogDone = true;
+const typers = {};
+let frozen = false, frozenFrame = null;
+let imgArrow, imgNova, imgEnemy, imgLeviathan, imgCarrier;
+
+function preload() {
+  imgArrow = loadImage('sprites/arrow1_sprite.png');
+  imgNova = loadImage('sprites/nova2_sprite.png');
+  imgEnemy = loadImage('sprites/enemy_sprite.png');
+  imgLeviathan = loadImage('sprites/leviathan_sprite.png');
+  imgCarrier = loadImage('sprites/carrier_sprite.png');
+}
+
+// ── Audio ──
+function initAudio() {
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+
+function playSiren() {
+  if (!audioCtx) return;
+  for (let rep = 0; rep < 3; rep++) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    const t = audioCtx.currentTime + rep * 1.2;
+    osc.frequency.setValueAtTime(300, t);
+    osc.frequency.linearRampToValueAtTime(700, t + 0.5);
+    osc.frequency.linearRampToValueAtTime(300, t + 1.0);
+    gain.gain.setValueAtTime(0.08, t);
+    gain.gain.linearRampToValueAtTime(0, t + 1.1);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 1.15);
+  }
+}
+
+function playExplosion(vol) {
+  if (!audioCtx) return;
+  const len = audioCtx.sampleRate * 0.35;
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.exp(-i/(len*0.08));
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const g = audioCtx.createGain(); g.gain.value = vol || 0.3;
+  src.connect(g); g.connect(audioCtx.destination); src.start();
+}
+
+function playBassRumble() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'sine'; osc.frequency.value = 35;
+  g.gain.setValueAtTime(0.25, audioCtx.currentTime);
+  g.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 3);
+  osc.connect(g); g.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 3);
+  const osc2 = audioCtx.createOscillator();
+  const g2 = audioCtx.createGain();
+  osc2.type = 'square'; osc2.frequency.value = 22;
+  g2.gain.setValueAtTime(0.1, audioCtx.currentTime);
+  g2.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 2.5);
+  osc2.connect(g2); g2.connect(audioCtx.destination);
+  osc2.start(); osc2.stop(audioCtx.currentTime + 2.5);
+}
+
+function playBeamCharge() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(80, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(2000, audioCtx.currentTime + 1.5);
+  g.gain.setValueAtTime(0.05, audioCtx.currentTime);
+  g.gain.linearRampToValueAtTime(0.2, audioCtx.currentTime + 1.4);
+  g.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 1.6);
+  osc.connect(g); g.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 1.6);
+}
+
+function playStatic() {
+  if (!audioCtx) return;
+  const len = audioCtx.sampleRate * 0.4;
+  const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1)*0.15;
+  const src = audioCtx.createBufferSource(); src.buffer = buf;
+  const g = audioCtx.createGain(); g.gain.value = 0.06;
+  src.connect(g); g.connect(audioCtx.destination); src.start();
+}
+
+function playLaserBurst() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  osc.type = 'square';
+  osc.frequency.setValueAtTime(900, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.15);
+  g.gain.setValueAtTime(0.08, audioCtx.currentTime);
+  g.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.15);
+  osc.connect(g); g.connect(audioCtx.destination);
+  osc.start(); osc.stop(audioCtx.currentTime + 0.16);
+}
+
+// ── Voice (pre-generated ElevenLabs AI) ──
+const voiceFiles = {};
+const VOICE_LIST = [
+  'arrow1_01','control_01','arrow1_02','nova2_01','arrow1_03',
+  'nova2_02','arrow1_04','nova2_03','arrow1_05','nova2_04',
+  'nova2_05','nova2_06','arrow1_06','nova2_07','arrow1_07'
+];
+let voicesLoaded = 0;
+
+function preloadVoices() {
+  for (const id of VOICE_LIST) {
+    const audio = new Audio('voices/' + id + '.mp3');
+    audio.preload = 'auto';
+    audio.addEventListener('canplaythrough', () => { voicesLoaded++; }, { once: true });
+    voiceFiles[id] = audio;
+  }
+}
+
+let currentVoice = null;
+function playVoice(id) {
+  if (currentVoice) { currentVoice.pause(); currentVoice.currentTime = 0; }
+  const a = voiceFiles[id];
+  if (!a) return;
+  a.currentTime = 0;
+  a.volume = 0.9;
+  a.play().catch(() => {});
+  currentVoice = a;
+}
+
+// ── Dialog system ──
+function showDialog(speaker, txt, col, audioId, duration) {
+  currentDialog = { speaker, txt, col, started: fr, duration: duration || 180 };
+  typers['dlg'] = { full: txt, idx: 0, timer: 0 };
+  if (audioId) playVoice(audioId);
+}
+
+function typedText(id, fullText, speed) {
+  if (!typers[id] || typers[id].full !== fullText) typers[id] = { full: fullText, idx: 0, timer: 0 };
+  const t = typers[id]; t.timer++;
+  if (t.timer % speed === 0 && t.idx < fullText.length) t.idx++;
+  return fullText.substring(0, t.idx);
+}
+
+function drawDialogBox() {
+  if (!currentDialog) return;
+  const d = currentDialog;
+  const age = fr - d.started;
+  if (age > d.duration) { currentDialog = null; return; }
+  const bw = 780, bh = 90, bx = W/2-bw/2, by = H - 115;
+  const slideIn = min(1, age / 8);
+  const slideOut = age > d.duration - 15 ? max(0, 1 - (age - d.duration + 15) / 15) : 1;
+  const a = slideIn * slideOut;
+  push();
+  translate(0, (1-a)*30);
+  noStroke(); fill(6, 10, 22, 230*a); rect(bx, by, bw, bh, 6);
+  stroke(d.col[0], d.col[1], d.col[2], 140*a); strokeWeight(1); noFill();
+  rect(bx, by, bw, bh, 6);
+  const barW = 4;
+  noStroke(); fill(d.col[0], d.col[1], d.col[2], 200*a);
+  rect(bx, by+8, barW, bh-16, 2);
+  fill(d.col[0], d.col[1], d.col[2], 255*a); textSize(13); textAlign(LEFT, TOP);
+  textStyle(BOLD); text(d.speaker, bx+18, by+10); textStyle(NORMAL);
+  const shown = typedText('dlg', d.txt, 1);
+  fill(210, 220, 235, 240*a); textSize(15); textAlign(LEFT, TOP);
+  text(shown, bx+18, by+34, bw-36, bh-48);
+  textAlign(CENTER, CENTER);
+  pop();
+}
+
+// ── Ships ──
+function drawEngineFlame(x, y, w, h, r, g, b, ep, sc) {
+  noStroke();
+  const flicker = 0.7 + 0.3 * sin(ep * 3.5);
+  const flicker2 = 0.6 + 0.4 * sin(ep * 5.1 + 1);
+  for (let i = 4; i >= 0; i--) {
+    const spread = i * 0.3;
+    const a = (200 - i * 40) * flicker;
+    const len = h * (1 + spread * 0.5) * flicker2;
+    fill(r, g + i * 15, b + i * 30, a * 0.5);
+    ellipse(x * sc, (y + len * 0.3) * sc, (w + i * 3) * sc, len * sc);
+  }
+  fill(255, 255, 255, 180 * flicker);
+  ellipse(x * sc, y * sc, w * 0.4 * sc, h * 0.3 * sc);
+}
+
+function drawArrow1(cx, cy, sc, ep, banking) {
+  push(); translate(cx, cy);
+  if (banking) rotate(banking);
+  noStroke();
+  drawEngineFlame(-10, 28, 8, 22, 40, 140, 255, ep, sc);
+  drawEngineFlame(10, 28, 8, 22, 40, 140, 255, ep + 0.5, sc);
+  const shimmer = 60 + 30 * sin(ep * 2);
+  fill(80, 180, 255, shimmer);
+  ellipse(0, -5 * sc, 20 * sc, 24 * sc);
+  imageMode(CENTER);
+  const sz = 70 * sc;
+  image(imgArrow, 0, 0, sz, sz * (imgArrow.height / imgArrow.width));
+  imageMode(CORNER);
+  pop();
+}
+
+function drawNova2(cx, cy, sc, ep, banking) {
+  push(); translate(cx, cy);
+  if (banking) rotate(banking);
+  noStroke();
+  drawEngineFlame(-8, 26, 7, 20, 200, 60, 180, ep, sc);
+  drawEngineFlame(8, 26, 7, 20, 200, 60, 180, ep + 0.7, sc);
+  const shimmer = 50 + 35 * sin(ep * 2.5);
+  fill(255, 100, 200, shimmer);
+  ellipse(0, -6 * sc, 18 * sc, 22 * sc);
+  imageMode(CENTER);
+  const sz = 65 * sc;
+  image(imgNova, 0, 0, sz, sz * (imgNova.height / imgNova.width));
+  imageMode(CORNER);
+  pop();
+}
+
+function drawEnemyShip(cx, cy, sc, ep) {
+  push(); translate(cx, cy);
+  noStroke();
+  const flick = 0.6 + 0.4 * sin(ep * 4 + cx * 0.1);
+  fill(255, 80, 20, 120 * flick);
+  ellipse(0, -12 * sc, 5 * sc, (10 + 6 * flick) * sc);
+  fill(255, 160, 40, 80 * flick);
+  ellipse(0, -16 * sc, 3 * sc, 8 * sc);
+  imageMode(CENTER);
+  const sz = 35 * sc;
+  image(imgEnemy, 0, 0, sz, sz * (imgEnemy.height / imgEnemy.width));
+  imageMode(CORNER);
+  pop();
+}
+
+function drawLeviathan(cx, cy, sc, ep, chargeT) {
+  push(); translate(cx, cy);
+  noStroke();
+  const pulse = 0.6 + 0.4 * sin(ep * 0.4);
+  fill(255, 20, 20, 30 * pulse);
+  ellipse(0, 0, 320 * sc, 200 * sc);
+  for (let i = 0; i < 5; i++) {
+    const ex = (-80 + i * 40) * sc;
+    const flick = 0.5 + 0.5 * sin(ep * 0.8 + i * 1.3);
+    fill(200, 30, 30, 80 * flick);
+    ellipse(ex, -40 * sc, 14 * sc, (18 + 8 * flick) * sc);
+  }
+  fill(255, 40, 20, 60 * pulse);
+  ellipse(0, -50 * sc, (22 + 6 * pulse) * sc, (16 + 4 * pulse) * sc);
+  imageMode(CENTER);
+  const sz = 400 * sc;
+  image(imgLeviathan, 0, 0, sz, sz * (imgLeviathan.height / imgLeviathan.width));
+  imageMode(CORNER);
+  if (chargeT > 0) {
+    const ci = min(1, chargeT);
+    fill(255, 60 + 190 * ci, 30, 220 * ci);
+    ellipse(0, 80 * sc, (25 + 50 * ci) * sc, (12 + 35 * ci) * sc);
+    for (let i = 0; i < 10; i++) {
+      const ang = fr * 0.12 + i * TWO_PI / 10;
+      const r = (35 + 25 * ci) * sc;
+      fill(255, 120, 50, 180 * ci);
+      ellipse(cos(ang) * r, 80 * sc + sin(ang) * r * 0.4, 7 * ci * sc, 7 * ci * sc);
+    }
+    fill(255, 200, 100, 100 * ci);
+    ellipse(0, 80 * sc, (15 + 20 * ci) * sc, (8 + 15 * ci) * sc);
+  }
+  pop();
+}
+
+function drawCarrier(cx, cy, sc) {
+  push(); translate(cx, cy);
+  noStroke();
+  const pulse = 0.7 + 0.3 * sin(fr * 0.08);
+  fill(80, 160, 220, 50 * pulse);
+  ellipse(0, -40 * sc, 18 * sc, 10 * sc);
+  fill(60, 130, 200, 30);
+  for (let i = -1; i <= 1; i++) {
+    ellipse(i * 35 * sc, 20 * sc, 6 * sc, (8 + 4 * pulse) * sc);
+  }
+  imageMode(CENTER);
+  const sz = 160 * sc;
+  image(imgCarrier, 0, 0, sz, sz * (imgCarrier.height / imgCarrier.width));
+  imageMode(CORNER);
+  pop();
+}
+
+function drawRadarDots(cx, cy, count, spread) {
+  push(); translate(cx, cy);
+  noStroke(); fill(0, 10, 0, 180);
+  ellipse(0, 0, spread*2.4, spread*2.4);
+  stroke(0, 80, 0, 100); strokeWeight(1); noFill();
+  ellipse(0, 0, spread*2.4, spread*2.4);
+  ellipse(0, 0, spread*1.2, spread*1.2);
+  line(-spread*1.2, 0, spread*1.2, 0);
+  line(0, -spread*1.2, 0, spread*1.2);
+  const sweepAng = (fr * 0.04) % TWO_PI;
+  stroke(0, 200, 0, 60); line(0, 0, cos(sweepAng)*spread*1.1, sin(sweepAng)*spread*1.1);
+  noStroke();
+  fill(0, 255, 0, 180); ellipse(0, 5, 4, 4);
+  for (let i = 0; i < count; i++) {
+    const a = i * 2.39996 + fr*0.002, r = 15 + (i*7.3)%spread;
+    fill(255, 40, 40, 150+50*sin(fr*0.1+i));
+    ellipse(cos(a)*r, sin(a)*r, 3, 3);
+  }
+  pop();
+}
+
+// ── Particles ──
+function spawnExplosion(x, y, count, big) {
+  const sz = big ? 2 : 1;
+  for (let i = 0; i < count; i++) {
+    const ang = random(TWO_PI), spd = 0.5+random(big?5:3);
+    explosions.push({
+      x, y, vx: cos(ang)*spd, vy: sin(ang)*spd,
+      sz: (1+random(4))*sz,
+      col: random()>0.4 ? [255,180+random(75),50] : [255,80,30],
+      life: 30+floor(random(40))
+    });
+  }
+}
+
+function spawnSpeedLines() {
+  for (let i = 0; i < 4; i++) {
+    speedLines.push({ x: random(W), y: -10, len: 30+random(80), speed: 15+random(25), life: 20 });
+  }
+}
+
+function updateParticles() {
+  for (let i = explosions.length-1; i >= 0; i--) {
+    const p = explosions[i];
+    p.x += p.vx; p.y += p.vy; p.vx *= 0.97; p.vy *= 0.97; p.life--;
+    if (p.life <= 0) { explosions.splice(i,1); continue; }
+    fill(p.col[0], p.col[1], p.col[2], min(255, p.life*6));
+    noStroke(); ellipse(p.x, p.y, p.sz, p.sz);
+  }
+  for (let i = speedLines.length-1; i >= 0; i--) {
+    const l = speedLines[i];
+    l.y += l.speed; l.life--;
+    if (l.life <= 0 || l.y > H+50) { speedLines.splice(i,1); continue; }
+    stroke(150, 200, 255, l.life*12); strokeWeight(1);
+    line(l.x, l.y, l.x, l.y-l.len); noStroke();
+  }
+}
+
+// ── Stars ──
+function drawStarfield(mult) {
+  for (const s of stars) {
+    s.y += s.speed * mult;
+    if (s.y > H+5) { s.y = -5; s.x = random(W); }
+    noStroke(); fill(s.bright, s.bright, min(255, s.bright+30));
+    ellipse(s.x, s.y, s.size);
+  }
+}
+
+// ── Ease ──
+function ease(t) { return constrain(t,0,1)**2 * (3-2*constrain(t,0,1)); }
+
+// ── Scene transitions ──
+function fadeToNext() {
+  if (fadeDir !== 0) return;
+  fadeDir = 1;
+}
+
+function goScene(s) {
+  scene = s; sf = 0;
+  Object.keys(typers).forEach(k => delete typers[k]);
+  currentDialog = null;
+  enemies = []; debris = [];
+  frozen = false; frozenFrame = null;
+}
+
+// ── SETUP ──
+function setup() {
+  const c = createCanvas(W, H);
+  c.parent('main');
+  textFont('monospace');
+  textAlign(CENTER, CENTER);
+  frameRate(60);
+  for (let i = 0; i < 250; i++) {
+    stars.push({ x: random(W), y: random(H), speed: 0.2+random(1.5), size: 0.4+random(1.8), bright: 80+random(175) });
+  }
+  arrow1 = { x: W/2, y: H*0.6, bank: 0 };
+  nova2 = { x: W/2+100, y: H*0.5, bank: 0 };
+  preloadVoices();
+  noLoop();
+}
+
+// ── Start ──
+document.getElementById('startOverlay').addEventListener('click', function() {
+  this.style.display = 'none';
+  document.body.style.cursor = 'none';
+  initAudio();
+  loop();
+  started = true;
+});
+
+// ══════════════════════════════════════════
+//  DRAW — Scene-based cutscene engine
+// ══════════════════════════════════════════
+function draw() {
+  fr++;
+
+  // Fade logic
+  if (fadeDir === 1) {
+    fadeAlpha = min(255, fadeAlpha + 10);
+    if (fadeAlpha >= 255) { fadeDir = 2; goScene(scene + 1); }
+  } else if (fadeDir === 2) {
+    fadeAlpha = max(0, fadeAlpha - 6);
+    if (fadeAlpha <= 0) { fadeDir = 0; }
+  }
+
+  if (shakeAmt > 0) shakeAmt *= 0.9;
+  push();
+  if (shakeAmt > 0.5) translate(random(-shakeAmt, shakeAmt), random(-shakeAmt, shakeAmt));
+  background(4, 4, 12);
+  sf++;
+  const ep = fr * 0.15;
+
+  // ────────────────────────────────────────
+  // SCENE 0: Black + warning siren + text
+  // ────────────────────────────────────────
+  if (scene === 0) {
+    drawStarfield(0.15);
+    if (sf === 1) playSiren();
+
+    if (sf > 30) {
+      const a = min(255, (sf-30)*5);
+      fill(220, 50, 50, a * (0.5+0.5*sin(fr*0.15))); textSize(11);
+      text('\u26A0  WARNING  \u26A0', W/2, H/2-80);
+    }
+    if (sf > 60) {
+      const a = min(255, (sf-60)*4);
+      fill(200, 210, 230, a); textSize(28); textStyle(BOLD);
+      text('YEAR 2499', W/2, H/2-30); textStyle(NORMAL);
+    }
+    if (sf > 120) {
+      const a = min(255, (sf-120)*3);
+      fill(160, 175, 200, a); textSize(15);
+      text("EARTH'S OUTER COLONIES UNDER ATTACK", W/2, H/2+15);
+    }
+    if (sf > 180) {
+      const a = min(255, (sf-180)*3);
+      fill(100, 180, 255, a); textSize(17); textStyle(BOLD);
+      text('LAST DEFENSE UNIT DEPLOYED', W/2, H/2+55); textStyle(NORMAL);
+    }
+    if (sf > 320) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 1: Enemy ships swarm colony
+  // ────────────────────────────────────────
+  else if (scene === 1) {
+    drawStarfield(0.4);
+    drawCarrier(W/2, H/2+20, 1.6);
+    const dmg = sf > 80 ? min(80, (sf-80)*0.5) : 0;
+    if (dmg > 0) {
+      fill(255, 120, 40, dmg*2); noStroke();
+      for (let i = 0; i < dmg/10; i++) {
+        ellipse(W/2+sin(i*3)*50, H/2+20+cos(i*2)*20, 6+sin(fr*0.2+i)*3, 6);
+      }
+    }
+    if (sf > 20) {
+      const cnt = min(12, floor((sf-20)/8));
+      for (let i = 0; i < cnt; i++) {
+        const a = i*0.52+sf*0.008, r = 60+i*18;
+        const ex = W/2+cos(a)*r, ey = H/2-60+sin(a)*r*0.5;
+        drawEnemyShip(ex, ey, 0.7, ep+i);
+      }
+    }
+    if (sf > 100 && sf % 30 === 0) { playExplosion(0.15); spawnExplosion(W/2+random(-40,40), H/2+random(-20,30), 8, false); }
+    if (sf > 200) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 2: Arrow-1 launches from carrier
+  // ────────────────────────────────────────
+  else if (scene === 2) {
+    drawStarfield(0.5 + sf*0.01);
+    if (sf < 60) {
+      drawCarrier(W/2, H*0.75, 1.4);
+    }
+    const launchT = ease(sf / 80);
+    const ay = lerp(H*0.72, H*0.45, launchT);
+    arrow1.x = W/2; arrow1.y = ay;
+    if (sf > 10) {
+      drawArrow1(arrow1.x, arrow1.y, 1.2+launchT*0.3, ep, 0);
+    }
+    if (sf > 15 && sf < 90) spawnSpeedLines();
+    if (sf > 140) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 3: "Control, I'm entering combat zone"
+  // ────────────────────────────────────────
+  else if (scene === 3) {
+    drawStarfield(1.5);
+    const bob = sin(fr*0.03)*4;
+    arrow1.x = W*0.35; arrow1.y = H*0.45+bob;
+    drawArrow1(arrow1.x, arrow1.y, 1.4, ep, sin(fr*0.02)*0.05);
+
+    if (sf === 30) {
+      showDialog('ARROW-1', "Control, I'm entering combat zone.", [80, 180, 255], 'arrow1_01', 160);
+    }
+    if (sf === 200) {
+      playStatic();
+      showDialog('CONTROL', 'Stop the invasion. That\'s it.', [120, 130, 140], 'control_01', 140);
+    }
+    if (sf > 250) {
+      drawRadarDots(W*0.78, H*0.35, min(20, floor((sf-250)/3)), 55);
+    }
+    if (sf > 380) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 4: "...Copy." + enemies rush in
+  // ────────────────────────────────────────
+  else if (scene === 4) {
+    drawStarfield(2);
+    const bob = sin(fr*0.03)*3;
+    arrow1.x = W*0.45; arrow1.y = H*0.55+bob;
+    drawArrow1(arrow1.x, arrow1.y, 1.3, ep, 0);
+
+    if (sf === 15) {
+      showDialog('ARROW-1', '\u2026Copy.', [80, 180, 255], 'arrow1_02', 100);
+    }
+
+    if (sf > 40) {
+      const cnt = min(8, floor((sf-40)/10));
+      for (let i = 0; i < cnt; i++) {
+        const ey = -20 + (sf-40-i*10)*3;
+        const ex = W*0.3 + i*80 + sin(fr*0.05+i)*15;
+        if (ey < H+20) drawEnemyShip(ex, ey, 0.8, ep+i);
+      }
+    }
+    if (sf > 160) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 5: Nova-2 blasts through formation
+  // ────────────────────────────────────────
+  else if (scene === 5) {
+    drawStarfield(2);
+    const bob = sin(fr*0.03)*3;
+    arrow1.x = W*0.3; arrow1.y = H*0.55+bob;
+    drawArrow1(arrow1.x, arrow1.y, 1.2, ep, 0);
+
+    for (let i = 0; i < 6; i++) {
+      const ex = W*0.25+i*100+sin(i)*30;
+      const ey = H*0.25+cos(i*2)*40;
+      if (sf < 30 || i > 2) drawEnemyShip(ex, ey, 0.7, ep+i);
+    }
+
+    if (sf > 10 && sf < 40) {
+      const streakT = (sf-10)/30;
+      const sx = lerp(-50, W+50, streakT);
+      const sy = lerp(H*0.35, H*0.2, streakT);
+      stroke(100, 180, 255, 200); strokeWeight(3);
+      line(sx-80, sy+30, sx, sy); noStroke();
+      fill(150, 200, 255, 180); ellipse(sx, sy, 12, 8);
+    }
+
+    if (sf === 30) {
+      playExplosion(0.25);
+      for (let i = 0; i < 3; i++) spawnExplosion(W*0.25+i*100+sin(i)*30, H*0.25+cos(i*2)*40, 20, true);
+    }
+
+    if (sf > 55) {
+      const spinT = min(1, (sf-55)/25);
+      const nx = lerp(W+30, W*0.65, ease(spinT));
+      const ny = H*0.35;
+      nova2.x = nx; nova2.y = ny;
+      const spin = (1-spinT) * TWO_PI * 3;
+      push(); translate(nx, ny); rotate(spin); translate(-nx, -ny);
+      drawNova2(nx, ny, 1.3, ep, 0);
+      pop();
+    }
+
+    if (sf === 90) {
+      showDialog('NOVA-2', 'Hi! I saw explosions and assumed it was you!', [255, 120, 200], 'nova2_01', 170);
+    }
+    if (sf > 280) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 6: Banter exchange
+  // ────────────────────────────────────────
+  else if (scene === 6) {
+    drawStarfield(1.8);
+    const bob1 = sin(fr*0.035)*4, bob2 = sin(fr*0.04+1)*5;
+    arrow1.x = W*0.3; arrow1.y = H*0.5+bob1;
+    nova2.x = W*0.65+sin(fr*0.06)*20; nova2.y = H*0.4+bob2;
+    drawArrow1(arrow1.x, arrow1.y, 1.2, ep, 0);
+
+    const novBank = sin(fr*0.08)*0.2;
+    drawNova2(nova2.x, nova2.y, 1.2, ep, novBank);
+
+    for (let i = 0; i < 5; i++) {
+      const ex = W*0.5+i*60+sin(fr*0.03+i)*30-100;
+      const ey = -20 + sin(fr*0.02+i*2)*20 + 80+i*40;
+      drawEnemyShip(ex, min(ey, H*0.25+i*30), 0.6, ep+i);
+    }
+
+    if (sf === 10) showDialog('ARROW-1', "You're not assigned to this sector.", [80, 180, 255], 'arrow1_03', 130);
+    if (sf === 150) showDialog('NOVA-2', 'I get bored.', [255, 120, 200], 'nova2_02', 100);
+
+    if (sf > 260) {
+      nova2.x = lerp(W*0.65, W*0.75, ease((sf-260)/40));
+      nova2.y = H*0.3+bob2;
+    }
+    if (sf === 270) showDialog('ARROW-1', "You're outnumbered.", [80, 180, 255], 'arrow1_04', 110);
+    if (sf === 390) showDialog('NOVA-2', "Yeah! It's great!", [255, 120, 200], 'nova2_03', 110);
+
+    if (sf > 420 && sf < 530) {
+      nova2.x += sin(sf*0.15)*8;
+      nova2.y += cos(sf*0.12)*6;
+      if (sf % 25 === 0) { playLaserBurst(); spawnExplosion(nova2.x+random(-60,60), nova2.y+random(-40,-80), 10, false); }
+    }
+
+    if (sf > 550) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 7: LEVIATHAN warps in
+  // ────────────────────────────────────────
+  else if (scene === 7) {
+    drawStarfield(1);
+    const bob1 = sin(fr*0.03)*3, bob2 = sin(fr*0.04+1)*4;
+    arrow1.x = W*0.35; arrow1.y = H*0.6+bob1;
+    nova2.x = W*0.6; nova2.y = H*0.55+bob2;
+    drawArrow1(arrow1.x, arrow1.y, 1.1, ep, 0);
+    drawNova2(nova2.x, nova2.y, 1.1, ep, 0);
+
+    if (sf === 1) { shakeAmt = 35; playBassRumble(); playExplosion(0.4); }
+
+    if (sf > 5) {
+      const warpT = ease(min(1, (sf-5)/60));
+      const ly = lerp(-120, H*0.18, warpT);
+      const lsc = lerp(0.2, 1.0, warpT);
+      drawLeviathan(W/2, ly, lsc, ep, 0);
+
+      if (sf < 40) {
+        const flashA = max(0, 1-(sf-5)/35);
+        fill(255, 255, 255, flashA*180); noStroke(); rect(0, 0, W, H);
+      }
+    }
+
+    if (sf === 100) showDialog('ARROW-1', "\u2026That wasn't in the briefing.", [80, 180, 255], 'arrow1_05', 140);
+    if (sf === 260) showDialog('NOVA-2', 'Oh. I may have shot something important.', [255, 120, 200], 'nova2_04', 160);
+
+    if (sf > 440) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 8: Beam cannon fires
+  // ────────────────────────────────────────
+  else if (scene === 8) {
+    drawStarfield(1);
+    const bob1 = sin(fr*0.03)*3, bob2 = sin(fr*0.04+1)*4;
+    arrow1.x = W*0.35; arrow1.y = H*0.6+bob1;
+    nova2.x = W*0.6; nova2.y = H*0.55+bob2;
+    drawArrow1(arrow1.x, arrow1.y, 1.1, ep, 0);
+
+    const chargeT = sf > 30 ? min(1, (sf-30)/90) : 0;
+    drawLeviathan(W/2, H*0.18, 1.0, ep, chargeT);
+
+    if (sf === 30) playBeamCharge();
+
+    if (sf === 10) showDialog('NOVA-2', 'Okay but hear me out\u2014', [255, 120, 200], 'nova2_05', 100);
+
+    if (sf > 120 && sf < 130) {
+      stroke(255, 80, 30, (130-sf)*25); strokeWeight(8+random(4));
+      const beamX = W/2 + (nova2.x - W/2)*0.8;
+      line(W/2, H*0.18+70, beamX, nova2.y-20); noStroke();
+      if (sf === 121) { shakeAmt = 20; playExplosion(0.35); spawnExplosion(beamX, nova2.y-20, 25, true); }
+    }
+
+    if (sf > 120) {
+      nova2.x = W*0.6 + (sf > 125 ? sin((sf-125)*0.2)*30 : 0);
+      nova2.y = H*0.55 + bob2 + (sf > 125 ? -min(40, (sf-125)*0.8) : 0);
+    }
+    drawNova2(nova2.x, nova2.y, 1.1, ep, sf > 125 ? sin(sf*0.15)*0.3 : 0);
+
+    if (sf === 145) showDialog('NOVA-2', '\u2014worth it!', [255, 120, 200], 'nova2_06', 80);
+    if (sf === 240) showDialog('ARROW-1', 'Focus.', [80, 180, 255], 'arrow1_06', 80);
+
+    if (sf > 340) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 9: Both power weapons
+  // ────────────────────────────────────────
+  else if (scene === 9) {
+    drawStarfield(1.5);
+    drawLeviathan(W/2, H*0.15, 0.9, ep, 0);
+
+    const bob1 = sin(fr*0.03)*3, bob2 = sin(fr*0.04+1)*4;
+    arrow1.x = W*0.38; arrow1.y = H*0.6+bob1;
+    nova2.x = W*0.62; nova2.y = H*0.58+bob2;
+
+    if (sf > 60) {
+      fill(80, 180, 255, 40+20*sin(fr*0.1)); noStroke();
+      ellipse(arrow1.x, arrow1.y, 50+10*sin(fr*0.12), 50+10*sin(fr*0.12));
+      fill(255, 120, 200, 40+20*sin(fr*0.1+1));
+      ellipse(nova2.x, nova2.y, 50+10*sin(fr*0.12+1), 50+10*sin(fr*0.12+1));
+    }
+
+    drawArrow1(arrow1.x, arrow1.y, 1.3, ep, 0);
+    drawNova2(nova2.x, nova2.y, 1.2, ep, 0);
+
+    if (sf === 10) showDialog('NOVA-2', 'Last one alive wins?', [255, 120, 200], 'nova2_07', 120);
+    if (sf === 140) showDialog('ARROW-1', "That's not how\u2014", [80, 180, 255], 'arrow1_07', 100);
+
+    if (sf > 250) {
+      nova2.y = lerp(H*0.58+bob2, H*0.3, ease((sf-250)/40));
+      nova2.x = lerp(W*0.62, W*0.55, ease((sf-250)/40));
+    }
+
+    if (sf > 310) fadeToNext();
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 10: Freeze frame + mission text
+  // ────────────────────────────────────────
+  else if (scene === 10) {
+    if (!frozen) {
+      frozen = true;
+      frozenFrame = fr;
+    }
+    drawStarfield(0.3);
+    drawLeviathan(W/2, H*0.15, 0.9, frozenFrame*0.15, 0);
+    drawArrow1(W*0.38, H*0.55, 1.3, frozenFrame*0.15, -0.1);
+    drawNova2(W*0.52, H*0.32, 1.2, frozenFrame*0.15, 0.15);
+
+    if (sf > 5) {
+      const tint = min(180, sf*3);
+      fill(255, 255, 255, tint); noStroke(); rect(0, 0, W, H);
+
+      fill(4, 4, 12, min(230, sf*2));
+      rect(0, 0, W, H);
+    }
+
+    if (sf > 40) {
+      const a = min(255, (sf-40)*5);
+      fill(255, 80, 40, a); textSize(44); textStyle(BOLD);
+      text('MISSION 1', W/2, H/2-30); textStyle(NORMAL);
+    }
+    if (sf > 70) {
+      const a = min(255, (sf-70)*4);
+      fill(200, 210, 230, a); textSize(20);
+      text('STOP THE INVASION', W/2, H/2+15);
+    }
+    if (sf > 140) {
+      fill(180, 200, 240, 180*(0.5+0.5*sin(fr*0.06))); textSize(15);
+      text('Press SPACE or ENTER to begin', W/2, H/2+65);
+    }
+  }
+
+  // ────────────────────────────────────────
+  // SCENE 11+: Go to game
+  // ────────────────────────────────────────
+  else if (scene >= 11) {
+    background(0);
+    window.location.href = 'index.html';
+  }
+
+  updateParticles();
+  pop();
+
+  // Fade overlay
+  if (fadeAlpha > 0) {
+    noStroke(); fill(0, 0, 0, fadeAlpha); rect(0, 0, W, H);
+  }
+
+  drawDialogBox();
+
+  // Skip hint
+  if (scene < 10 && fadeAlpha < 50) {
+    fill(80, 100, 140, 50+25*sin(fr*0.05)); textSize(10);
+    text('SPACE to skip \u2022 ESC to skip all', W/2, H-12);
+  }
+}
+
+function keyPressed() {
+  if (!started) return;
+  if (key === ' ' || key === 'Enter') {
+    if (scene === 10) { goScene(11); }
+    else if (fadeDir === 0) fadeToNext();
+  }
+  if (key === 'Escape') {
+    if (scene >= 10) { goScene(11); }
+    else { goScene(10); }
+  }
+}
+function mousePressed() {
+  if (!started) return;
+  if (scene === 10) goScene(11);
+  else if (fadeDir === 0) fadeToNext();
+}
+  </script>
+</body>
+</html>

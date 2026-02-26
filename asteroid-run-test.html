@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nebula Strike — Asteroid Run Test</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ZzFXM/2.0.3/zzfx.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ZzFXM/2.0.3/zzfxm.min.js"></script>
+  <script>window.ASTEROID_RUN_TEST = true;</script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a12;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    main { display: flex; justify-content: center; align-items: center; }
+    canvas { display: block; border-radius: 4px; box-shadow: 0 0 60px rgba(100, 80, 255, 0.15); }
+    main:fullscreen, main:-webkit-full-screen {
+      width: 100vw; height: 100vh;
+      display: flex; justify-content: center; align-items: center;
+      background: #0a0a12;
+    }
+    main:fullscreen canvas, main:-webkit-full-screen canvas {
+      width: 100% !important; height: 100% !important;
+    }
+  </style>
+</head>
+<body>
+  <main></main>
+  <script src="js/sketch.js"></script>
+</body>
+</html>

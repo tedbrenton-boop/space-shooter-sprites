@@ -1,0 +1,32 @@
+---
+description: Asteroid Run difficulty tuning — the perfected settings
+alwaysApply: true
+---
+
+# Asteroid Run — Perfect Difficulty Settings
+
+These values are tuned and approved. Do not change them without explicit user request.
+
+## Difficulty Curve
+- `pow(progress, 1.6)` ease-in curve
+- Difficulty **freezes at the 40-second mark** (cappedProgress = min(progress, 40/60)) — last 20 seconds are a flat plateau
+- Raw difficulty softens past 0.65: `0.65 + (rawDiff - 0.65) * 0.66`, capped at **0.88**
+
+## Key Parameters
+- **Corridor width**: starts at 280px, narrows to min 110px
+- **Asteroid speed**: `1.2 + difficulty * 4.8`
+- **Star speed multiplier**: `1 + difficulty * 2.5`
+- **Corridor weave amplitude**: `difficulty² × 140`, freq `0.006 + difficulty * 0.012`
+- **Spawn rate**: every `max(1, 6 - difficulty*5)` frames
+- **Asteroid count per spawn**: `1 + floor(difficulty * 3.5)`
+
+## Rogue Asteroids (inside the corridor)
+- Only appear after **50% difficulty**
+- Chance: `min(0.1, (difficulty - 0.5) * 0.2)` — very rare, ~2-3 per run
+
+## Other Rules
+- **No shooting** during the run — pure dodging
+- **5 hits to die** (1 damage per hit, player has 5 HP)
+- **60-second duration** at 60fps
+- Huge scenic asteroids always spawn along corridor edges for atmosphere
+- Varied asteroid sizes: tiny (8-14px), normal (16-32px), large (34-52px), huge scenic (50-90px)

@@ -1,0 +1,12 @@
+---
+description: Read project memory for context and recent work
+alwaysApply: true
+---
+
+# Project memory
+
+For project overview, conventions, and **what we've been working on**, read:
+
+**`.cursor/PROJECT_MEMORY.md`**
+
+Use it at the start of a session to recall the two codebases (Python/Pygame vs p5.js web), entry points, and recent context. The file can be updated after each session so the next time has a clear starting point.

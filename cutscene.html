@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nebula Strike — Prologue</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    main { display: flex; justify-content: center; align-items: center; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <main id="main"></main>
+  <script>
+const W = 900, H = 600;
+let stars = [];
+let frame = 0;
+let scene = 0;
+let sceneFrame = 0;
+let fading = true;
+let fadeAlpha = 255;
+let fadeIn = true;
+let shakeAmt = 0;
+let debris = [];
+
+const typers = {};
+function typed(id, fullText, speed) {
+  if (!typers[id] || typers[id].full !== fullText) {
+    typers[id] = { full: fullText, idx: 0, timer: 0 };
+  }
+  const tp = typers[id];
+  tp.timer++;
+  if (tp.timer % speed === 0 && tp.idx < fullText.length) tp.idx++;
+  return fullText.substring(0, tp.idx);
+}
+
+function nextScene() {
+  if (fading) return;
+  fading = true;
+  fadeIn = false;
+}
+
+function setup() {
+  const c = createCanvas(W, H);
+  c.parent('main');
+  textFont('monospace');
+  textAlign(CENTER, CENTER);
+  for (let i = 0; i < 200; i++) {
+    stars.push({
+      x: random(W), y: random(H),
+      speed: 0.3 + random(1.2),
+      size: 0.5 + random(1.5),
+      bright: 100 + random(155)
+    });
+  }
+}
+
+function drawStars(mult) {
+  for (const s of stars) {
+    s.y += s.speed * mult;
+    if (s.y > H + 5) { s.y = -5; s.x = random(W); }
+    noStroke(); fill(s.bright, s.bright, min(255, s.bright + 30));
+    ellipse(s.x, s.y, s.size);
+  }
+}
+
+function drawPlayerShip(cx, cy, sc, ep) {
+  push(); translate(cx, cy); scale(sc);
+  const w = 30, h = 36;
+  noStroke();
+  const g = 120 + 80 * sin(ep);
+  fill(100, 200, 255, g * 0.5);
+  ellipse(-8, h/2+4, 10, 14); ellipse(8, h/2+4, 10, 14);
+  fill(180, 230, 255, g * 0.4);
+  ellipse(-8, h/2+8, 6, 10); ellipse(8, h/2+8, 6, 10);
+  fill(80, 180, 255);
+  beginShape();
+  vertex(0, -h/2+4); vertex(w/2-2, h/4); vertex(w/4, h/2);
+  vertex(0, h/2-4); vertex(-w/4, h/2); vertex(-w/2+2, h/4);
+  endShape(CLOSE);
+  fill(120, 220, 255); ellipse(0, -4, 14, 18);
+  stroke(60, 140, 220); strokeWeight(2); noFill();
+  line(-w/2+4, h/4, w/2-4, h/4);
+  noStroke();
+  pop();
+}
+
+function drawVegaShip(cx, cy, sc, ep) {
+  push(); translate(cx, cy); scale(sc);
+  const w = 28, h = 32;
+  noStroke();
+  const fl = 0.8 + 0.2 * sin(ep);
+  fill(80, 200, 255, 60 * fl);
+  ellipse(0, h/2+6, 14, 18 + 4*sin(ep*0.7));
+  fill(140, 230, 255, 120 * fl);
+  ellipse(0, h/2+4, 8, 12);
+  fill(60, 200, 140);
+  beginShape();
+  vertex(0, -h/2+4); vertex(w/2-2, h/4); vertex(w/4, h/2);
+  vertex(0, h/2-4); vertex(-w/4, h/2); vertex(-w/2+2, h/4);
+  endShape(CLOSE);
+  noFill(); stroke(80, 255, 180, 60); strokeWeight(1.5);
+  beginShape();
+  vertex(0, -h/2+4); vertex(w/2-2, h/4); vertex(w/4, h/2);
+  vertex(0, h/2-4); vertex(-w/4, h/2); vertex(-w/2+2, h/4);
+  endShape(CLOSE);
+  noStroke();
+  fill(100, 255, 200); ellipse(0, -4, 12, 16);
+  fill(40, 160, 120);
+  triangle(-w/2, h/4, -w/2-4, h/4+6, -w/4, h/2);
+  triangle(w/2, h/4, w/2+4, h/4+6, w/4, h/2);
+  pop();
+}
+
+function drawStation(cx, cy, sc, dmg) {
+  push(); translate(cx, cy); scale(sc); noStroke();
+  fill(60, 70, 90); rect(-40, -20, 80, 40, 4);
+  fill(50, 60, 80); rect(-70, -8, 35, 16, 2); rect(35, -8, 35, 16, 2);
+  fill(80, 90, 110); rect(-3, -35, 6, 18);
+  fill(100, 180, 255); ellipse(0, -38, 8, 8);
+  fill(70, 80, 100); ellipse(0, 24, 30, 12);
+  fill(120, 200, 255, 200 - dmg * 2);
+  for (let i = -2; i <= 2; i++) ellipse(i * 14, -4, 6, 8);
+  if (dmg > 0) {
+    stroke(255, 150, 80, min(255, dmg * 3)); strokeWeight(1);
+    for (let i = 0; i < dmg / 10; i++) {
+      const dx = sin(i*3.7)*30, dy = cos(i*2.3)*15;
+      line(dx, dy, dx+sin(i)*12, dy+cos(i)*8);
+    }
+    noStroke();
+    for (let i = 0; i < dmg / 20; i++) {
+      fill(255, 100+sin(frame*0.1+i)*50, 40, 150);
+      ellipse(sin(i*4.1)*25, cos(i*2.7)*12, 8+sin(frame*0.15+i)*4, 6);
+    }
+  }
+  pop();
+}
+
+function radioBox(speaker, msg, col) {
+  const bw = 700, bh = 80, bx = W/2-bw/2, by = H - 110;
+  noStroke(); fill(10, 15, 25, 220); rect(bx, by, bw, bh, 8);
+  stroke(col[0], col[1], col[2], 150); strokeWeight(1); noFill();
+  rect(bx, by, bw, bh, 8); noStroke();
+  fill(col[0], col[1], col[2]); textSize(14); textAlign(LEFT, TOP);
+  text(speaker, bx+16, by+10);
+  fill(220, 230, 240); textSize(16); textAlign(LEFT, TOP);
+  text(msg, bx+16, by+34, bw-32, bh-44);
+  textAlign(CENTER, CENTER);
+}
+
+function ease(t) { t = constrain(t, 0, 1); return t*t*(3-2*t); }
+
+function draw() {
+  frame++;
+
+  if (fading) {
+    if (!fadeIn) {
+      fadeAlpha = min(255, fadeAlpha + 8);
+      if (fadeAlpha >= 255) {
+        scene++;
+        sceneFrame = 0;
+        typers['a'] = null; typers['b'] = null; typers['c'] = null;
+        debris = [];
+        fadeIn = true;
+        fading = true;
+      }
+    } else {
+      fadeAlpha = max(0, fadeAlpha - 5);
+      if (fadeAlpha <= 0) { fading = false; }
+    }
+  }
+
+  if (shakeAmt > 0) shakeAmt *= 0.92;
+  push();
+  if (shakeAmt > 0.5) translate(random(-shakeAmt, shakeAmt), random(-shakeAmt, shakeAmt));
+
+  background(6, 6, 14);
+  sceneFrame++;
+  const sf = sceneFrame;
+  const ep = frame * 0.18;
+
+  if (scene === 0) {
+    drawStars(0.3);
+    const a = min(255, sf * 3);
+    fill(120, 160, 220, a); textSize(14);
+    text('TERRAN DEEP SPACE COMMAND', W/2, H/2-50);
+    fill(80, 120, 180, a * 0.7); textSize(12);
+    text('CLASSIFIED TRANSMISSION \u2014 PRIORITY ALPHA', W/2, H/2-20);
+    if (sf > 50) {
+      fill(200, 210, 230, min(255, (sf-50)*3)); textSize(14);
+      text(typed('a', 'The swarm came without warning. Station Orion fell in minutes.', 2), W/2, H/2+30);
+    }
+    if (sf > 60) {
+      fill(180, 190, 210, min(255, (sf-60)*2)); textSize(14);
+      text(typed('b', 'Only two ships made it out.', 2), W/2, H/2+60);
+    }
+    if (sf > 240 && !fading) nextScene();
+  }
+  else if (scene === 1) {
+    drawStars(0.3);
+    const dmg = sf > 150 ? min(100, (sf-150)*0.6) : 0;
+    drawStation(W/2, H/2-40, 1.8, dmg);
+    if (sf < 160) {
+      drawPlayerShip(W/2-50, H/2+20, 0.6, ep);
+      drawVegaShip(W/2+50, H/2+20, 0.55, ep+1);
+    }
+    if (sf > 20 && sf < 140) {
+      radioBox('COMMAND', typed('a', 'Station Orion \u2014 Nebula Strike squadron docked. All systems nominal.', 2), [100, 160, 255]);
+    }
+    if (sf > 150) {
+      radioBox('STATION ORION', typed('b', 'WARNING: Unidentified swarm signatures. All pilots scramble!', 1), [255, 100, 80]);
+      if (sin(frame * 0.2) > 0) { fill(255, 60, 40, 35); rect(0, 0, W, H); }
+    }
+    if (sf > 350 && !fading) nextScene();
+  }
+  else if (scene === 2) {
+    drawStars(0.5);
+    if (sf === 1) {
+      shakeAmt = 25;
+      for (let i = 0; i < 60; i++) {
+        const ang = random(TWO_PI), spd = 1+random(4);
+        debris.push({
+          x: W/2, y: H/2-40,
+          vx: cos(ang)*spd, vy: sin(ang)*spd,
+          sz: 2+random(8), col: random(1)>0.5 ? [255,150,80] : [80,90,110],
+          life: 120+floor(random(60))
+        });
+      }
+    }
+    if (sf < 25) {
+      fill(255, 240, 200, 255*(1-sf/25)); rect(0, 0, W, H);
+    }
+    for (let i = debris.length-1; i >= 0; i--) {
+      const d = debris[i];
+      d.x += d.vx; d.y += d.vy; d.vx *= 0.99; d.vy *= 0.99; d.life--;
+      if (d.life <= 0) { debris.splice(i,1); continue; }
+      fill(d.col[0], d.col[1], d.col[2], min(255, d.life*3));
+      noStroke(); rect(d.x-d.sz/2, d.y-d.sz/2, d.sz, d.sz);
+    }
+    if (sf < 80) {
+      noFill(); stroke(255, 180, 100, 200*(1-sf/80)); strokeWeight(3);
+      ellipse(W/2, H/2-40, sf*8, sf*6); noStroke();
+    }
+    if (sf > 40) {
+      radioBox('STATIC', typed('a', '...Station Orion is gone. All hands lost.', 2), [180, 80, 80]);
+    }
+    if (sf > 220 && !fading) nextScene();
+  }
+  else if (scene === 3) {
+    drawStars(2 + sf*0.01);
+    const et = ease(sf / 100);
+    const py = lerp(-60, H*0.55, et);
+    const px = lerp(W/2, W/2-40, et);
+    const vy = lerp(-40, H*0.55-20, et);
+    const vx = lerp(W/2, W/2+40, et);
+    const b1 = sin(frame*0.04)*4, b2 = sin(frame*0.04+1.5)*4;
+    drawPlayerShip(px+b1, py+b2*0.5, 1.3, ep);
+    drawVegaShip(vx+b2, vy+b1*0.5, 1.2, ep+1);
+    if (sf > 40 && sf < 180) {
+      radioBox('STRIKER (You)', typed('a', "We're the only ones who made it out.", 2), [80, 180, 255]);
+    }
+    if (sf > 190) {
+      radioBox('VEGA', typed('b', "Then it's just us. ...Let's make it count.", 2), [80, 255, 180]);
+    }
+    if (sf > 360 && !fading) nextScene();
+  }
+  else if (scene === 4) {
+    drawStars(1);
+    noStroke();
+    for (let i = 0; i < 5; i++) {
+      fill(40+i*10, 20+i*5, 80+i*15, 8);
+      ellipse(W*0.5+sin(frame*0.005+i)*60, H*0.3+cos(frame*0.003+i)*30, 300-i*30, 200-i*20);
+    }
+    const b1 = sin(frame*0.03)*6, b2 = sin(frame*0.03+2)*6;
+    drawPlayerShip(W*0.38+b1, H*0.5+b2*0.5, 1.0, ep);
+    drawVegaShip(W*0.62+b2, H*0.5-15+b1*0.5, 0.95, ep+1);
+    if (sf > 30 && sf < 170) {
+      radioBox('VEGA', typed('a', 'Command is silent. The whole squadron... gone.', 2), [80, 255, 180]);
+    }
+    if (sf > 185) {
+      radioBox('STRIKER (You)', typed('b', "The swarm's core is still out there. We fight our way in. Together.", 2), [80, 180, 255]);
+    }
+    if (sf > 380 && !fading) nextScene();
+  }
+  else if (scene === 5) {
+    drawStars(1.5);
+    const et = ease(sf / 70);
+    const sy = lerp(H+60, H*0.38, et);
+    const sc = lerp(0.5, 2.4, et);
+    drawPlayerShip(W/2, sy+sin(frame*0.04)*3, sc, ep);
+    if (sf > 80) {
+      const ta = min(255, (sf-80)*4);
+      fill(80, 180, 255, ta); textSize(38); textStyle(BOLD);
+      text('STRIKER', W/2, H*0.73); textStyle(NORMAL);
+      fill(150, 190, 240, ta*0.8); textSize(14);
+      text('Frontline assault \u2014 clears the swarm', W/2, H*0.73+36);
+    }
+    if (sf > 280 && !fading) nextScene();
+  }
+  else if (scene === 6) {
+    drawStars(1.5);
+    const et = ease(sf / 70);
+    const sy = lerp(H+60, H*0.38, et);
+    const sc = lerp(0.5, 2.4, et);
+    drawVegaShip(W/2, sy+sin(frame*0.04+1)*3, sc, ep+1);
+    if (sf > 80) {
+      const ta = min(255, (sf-80)*4);
+      fill(80, 255, 180, ta); textSize(38); textStyle(BOLD);
+      text('VEGA', W/2, H*0.73); textStyle(NORMAL);
+      fill(150, 240, 200, ta*0.8); textSize(14);
+      text('Recon & pathfinder \u2014 navigates the unknown', W/2, H*0.73+36);
+    }
+    if (sf > 280 && !fading) nextScene();
+  }
+  else if (scene === 7) {
+    drawStars(1.5 + sf*0.005);
+    const b1 = sin(frame*0.035)*5, b2 = sin(frame*0.035+1.8)*5;
+    drawPlayerShip(W/2-55+b1, H*0.45+b2, 1.5, ep);
+    drawVegaShip(W/2+55+b2, H*0.45-10+b1, 1.4, ep+1);
+    if (sf > 30 && sf < 180) {
+      radioBox('VEGA', typed('a', "Debris field ahead. Stay sharp \u2014 I'll find my own line.", 2), [80, 255, 180]);
+    }
+    if (sf > 195) {
+      radioBox('STRIKER (You)', typed('b', 'See you on the other side.', 2), [80, 180, 255]);
+    }
+    if (sf > 360 && !fading) nextScene();
+  }
+  else if (scene === 8) {
+    drawStars(2 + sf*0.02);
+    const a1 = min(255, sf*3);
+    fill(200, 210, 230, a1); textSize(16);
+    text(typed('a', 'Two pilots. One mission. No backup.', 2), W/2, H/2-20);
+    if (sf > 100) {
+      fill(160, 190, 240, min(255, (sf-100)*3)); textSize(14);
+      text(typed('b', 'Destroy the swarm. Survive the waves.', 2), W/2, H/2+20);
+    }
+    if (sf > 350 && !fading) nextScene();
+  }
+  else if (scene === 9) {
+    drawStars(3);
+    const a = min(255, sf*3);
+    const pulse = 1 + 0.03*sin(frame*0.06);
+    push(); translate(W/2, H/2-40); scale(pulse);
+    fill(80, 180, 255, a); textSize(56); textStyle(BOLD);
+    text('NEBULA STRIKE', 0, 0); textStyle(NORMAL);
+    pop();
+    if (sf > 50) {
+      fill(140, 180, 230, min(255, (sf-50)*3)*0.7); textSize(13);
+      text('Two ships. One storm. No way out but through.', W/2, H/2+20);
+    }
+    fill(200, 220, 255, a*0.8*(0.5+0.5*sin(frame*0.05))); textSize(16);
+    text('Press SPACE or ENTER to begin', W/2, H/2+60);
+    const bob = sin(frame*0.04)*3;
+    drawPlayerShip(W/2-170, H/2-40+bob, 1.0, ep);
+    drawVegaShip(W/2+170, H/2-40-bob, 0.95, ep+1);
+  }
+  else if (scene >= 10) {
+    window.location.href = 'index.html';
+  }
+
+  pop();
+
+  if (fadeAlpha > 0) {
+    noStroke(); fill(0, 0, 0, fadeAlpha); rect(0, 0, W, H);
+  }
+
+  if (scene < 9 && fadeAlpha < 100) {
+    fill(100, 120, 160, 80+30*sin(frame*0.05)); textSize(11);
+    text('SPACE to skip scene', W/2, H-18);
+  }
+}
+
+function keyPressed() {
+  if (key === ' ' || key === 'Enter') {
+    if (scene === 9) { window.location.href = 'index.html'; }
+    else if (!fading) nextScene();
+  }
+  if (key === 'Escape') window.location.href = 'index.html';
+}
+function mousePressed() {
+  if (scene === 9) window.location.href = 'index.html';
+  else if (!fading) nextScene();
+}
+  </script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Node / build
+node_modules/
+apk-port/android/app/build/
+apk-port/android/build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated / uploads
+upload/
+*.zip
+
+# IDE / editor (optional; remove if you want these tracked)
+.cursor/debug-*.log
